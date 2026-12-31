@@ -1,10 +1,13 @@
 package com.gateflux.mangement.Repository;
 
+import com.gateflux.mangement.entity.Mangement_users;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.stereotype.Repository;
 
 import java.util.Optional;
 
-public interface MangementUsersRepository extends JpaRepository<MangementUsersRepository,Long> {
+@Repository
+public interface MangementUsersRepository extends JpaRepository<Mangement_users,Long> {
 
-    Optional<MangementUsersRepository> findByUsername(String username);
+    Optional<Mangement_users> findByUsername(String username);
 }

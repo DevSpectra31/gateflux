@@ -1,7 +1,8 @@
 package com.gateflux.mangement.controller;
 
-import com.gateflux.mangement.dto.RequestDto.LoginRquest;
+import com.gateflux.mangement.dto.RequestDto.LoginRequest;
 import com.gateflux.mangement.dto.ResponseDto.LoginResponse;
+import com.gateflux.mangement.service.AuthenicationService;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -10,16 +11,16 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@RequestMapping("/api/auth/login")
+@RequestMapping("/api-mangement/api/auth/login")
 public class AuthController {
-    private Authenicationservice authenicationservice;
+    private final AuthenicationService authenicationService;
     public AuthController(AuthenicationService authenicationService){
-        this.authenicationservice=authenicationService;
+        this.authenicationService=authenicationService;
 
     }
     @PostMapping
-    public ResponseEntity<LoginResponse> loginuser(@Valid @RequestBody LoginRquest loginRquest){
-
-
+    public ResponseEntity<LoginResponse> loginuser(@Valid @RequestBody LoginRequest loginRequest){
+        System.out.println("controller called");
+        return ResponseEntity.ok(authenicationService.loginResponse(loginRequest));
     }
 }
