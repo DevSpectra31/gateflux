@@ -1,19 +1,16 @@
 package com.gateflux.mangement.service;
 
 import com.gateflux.mangement.Repository.MangementUsersRepository;
-import com.gateflux.mangement.dto.RequestDto.LoginRquest;
+import com.gateflux.mangement.dto.RequestDto.LoginRequest;
 import com.gateflux.mangement.dto.ResponseDto.LoginResponse;
 import com.gateflux.mangement.entity.Mangement_users;
 import com.gateflux.mangement.entity.OrganizationStatus;
-import org.apache.kafka.common.errors.ApiException;
+import com.gateflux.mangement.exception.ApiException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
-import org.springframework.security.oauth2.jwt.JwsHeader;
-import org.springframework.security.oauth2.jwt.JwtClaimsSet;
-import org.springframework.security.oauth2.jwt.JwtEncoder;
-import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
+import org.springframework.security.oauth2.jwt.*;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -25,33 +22,109 @@ public class AuthenicationService {
     private final MangementUsersRepository mangementUsersRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtEncoder jwtEncoder;
-    private long expiryinseconds;
+    private final long expiryinseconds;
 
-    public AuthenicationService(MangementUsersRepository mangementUsersRepository, PasswordEncoder passwordEncoder, JwtEncoder jwtEncoder, @Value("${security.jwt.expiryinseconds}") long expiryinseconds) {
+    public AuthenicationService(
+            MangementUsersRepository mangementUsersRepository,
+            PasswordEncoder passwordEncoder,
+            JwtEncoder jwtEncoder,
+            @Value("${security.jwt.expiryinseconds}") long expiryinseconds) {
+
         this.passwordEncoder = passwordEncoder;
         this.mangementUsersRepository = mangementUsersRepository;
         this.jwtEncoder = jwtEncoder;
         this.expiryinseconds = expiryinseconds;
     }
 
-
     @Transactional(readOnly = true)
-    public LoginResponse loginResponse(LoginRquest loginRquest) {
+    public LoginResponse loginResponse(LoginRequest loginRequest) {
 
-        Mangement_users user = (Mangement_users) mangementUsersRepository.findByUsername(loginRquest.getUsername())
-                .orElseThrow(() -> invalidCredentials());
+        System.out.println("========== LOGIN STARTED ==========");
 
-        if (!user.isEnabled() || !passwordEncoder.matches(loginRquest.getPassword(), user.getPasswordHash())) {
+        // Step 1: Check incoming request
+        System.out.println("[DEBUG] Login service reached");
+
+        System.out.println("[DEBUG] Username: "
+                + loginRequest.getUsername());
+
+        // Step 2: Find user in database
+        System.out.println("[DEBUG] Searching user in database...");
+
+        Mangement_users user = (Mangement_users)
+                mangementUsersRepository
+                        .findByUsername(loginRequest.getUsername())
+                        .orElseThrow(() -> {
+                            System.out.println("[ERROR] User not found");
+                            return invalidCredentials();
+                        });
+
+        System.out.println("[SUCCESS] User found in database");
+
+        // Step 3: Check account status
+        System.out.println("[DEBUG] Account enabled: "
+                + user.isEnabled());
+
+        if (!user.isEnabled()) {
+            System.out.println("[ERROR] Account is disabled");
             throw invalidCredentials();
         }
 
-        if (user.getOrganization() != null && user.getOrganization().getStatus() != OrganizationStatus.ACTIVE) {
-            throw new ApiException();
+        // Step 4: Verify password
+        System.out.println("[DEBUG] Verifying password...");
+
+        boolean passwordMatches = passwordEncoder.matches(
+                loginRequest.getPassword(),
+                user.getPasswordHash()
+        );
+
+        System.out.println("[DEBUG] Password matches: "
+                + passwordMatches);
+
+        if (!passwordMatches) {
+            System.out.println("[ERROR] Password mismatch");
+            throw invalidCredentials();
         }
 
+        System.out.println("[SUCCESS] Password verified");
+
+        // Step 5: Check organization status
+        if (user.getOrganization() != null) {
+
+            System.out.println("[DEBUG] Organization ID: "
+                    + user.getOrganization().getId());
+
+            System.out.println("[DEBUG] Organization status: "
+                    + user.getOrganization().getStatus());
+
+            if (user.getOrganization().getStatus()
+                    != OrganizationStatus.ACTIVE) {
+
+                System.out.println("[ERROR] Organization is inactive");
+
+                throw new ApiException(
+                        HttpStatus.FORBIDDEN,
+                        "The application is not active"
+                );
+            }
+
+        } else {
+            System.out.println("[DEBUG] No organization assigned");
+        }
+
+        // Step 6: Extract user role
         Instant issuedAt = Instant.now();
-        String role = String.valueOf(user.getRoles());
-        Long organizationId = user.getOrganization() == null ? null : user.getOrganization().getId();
+
+        String role = user.getRoles().getName();
+
+        Long organizationId = user.getOrganization() == null
+                ? null
+                : user.getOrganization().getId();
+
+        System.out.println("[DEBUG] User role: " + role);
+        System.out.println("[DEBUG] Organization ID: " + organizationId);
+
+        // Step 7: Build JWT claims
+        System.out.println("[DEBUG] Building JWT claims...");
 
         JwtClaimsSet.Builder claims = JwtClaimsSet.builder()
                 .issuer("gatekeeper-api-management")
@@ -64,14 +137,38 @@ public class AuthenicationService {
             claims.claim("organizationId", organizationId);
         }
 
-        JwsHeader header = JwsHeader.with(MacAlgorithm.HS256).build();
-        String token = jwtEncoder.encode(
-                JwtEncoderParameters.from(header, claims.build())).getTokenValue();
+        // Step 8: Generate JWT
+        System.out.println("[DEBUG] Generating JWT token...");
 
-        return new LoginResponse(token, "Bearer", expiryinseconds, role, organizationId);
+        JwsHeader header = JwsHeader
+                .with(MacAlgorithm.HS256)
+                .build();
+
+        String token = jwtEncoder.encode(
+                JwtEncoderParameters.from(header, claims.build())
+        ).getTokenValue();
+
+        System.out.println("[SUCCESS] JWT generated successfully");
+
+        System.out.println("========== LOGIN SUCCESSFUL ==========");
+
+        // Step 9: Return response
+        return new LoginResponse(
+                token,
+                "Bearer",
+                expiryinseconds,
+                role,
+                organizationId
+        );
     }
 
-    private RuntimeException invalidCredentials() {
-        return new RuntimeException();
+    private ApiException invalidCredentials() {
+
+        System.out.println("========== LOGIN FAILED ==========");
+
+        return new ApiException(
+                HttpStatus.UNAUTHORIZED,
+                "Incorrect username or password"
+        );
     }
 }

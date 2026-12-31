@@ -6,4 +6,5 @@ public enum OrganizationStatus {
     ACTIVE,
     SUSPENDED,
     DELETED,
+    ;
 }
