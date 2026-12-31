@@ -5,13 +5,18 @@ import com.gateflux.mangement.Repository.OrganizationRepository;
 import com.gateflux.mangement.Repository.RoleRepository;
 import com.gateflux.mangement.dto.RequestDto.OrganizationRequest;
 import com.gateflux.mangement.dto.RequestDto.OrganizationStatusRequest;
+import com.gateflux.mangement.dto.RequestDto.TenantAdminRequest;
 import com.gateflux.mangement.dto.ResponseDto.OrganizationResponse;
+import com.gateflux.mangement.dto.ResponseDto.TenantAdminResponse;
+import com.gateflux.mangement.entity.Mangement_users;
 import com.gateflux.mangement.entity.Organization;
 import com.gateflux.mangement.entity.OrganizationStatus;
+import com.gateflux.mangement.entity.Role;
 import com.gateflux.mangement.exception.ApiException;
 import jakarta.transaction.Transactional;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
@@ -23,10 +28,12 @@ public class Organizationservice {
     private MangementUsersRepository mangementUsersRepository;
     private RoleRepository roleRepository;
     private OrganizationRepository organizationRepository;
-    public Organizationservice(MangementUsersRepository mangementUsersRepository,RoleRepository roleRepository,OrganizationRepository organizationRepository) {
+    private PasswordEncoder passwordEncoder;
+    public Organizationservice(MangementUsersRepository mangementUsersRepository,RoleRepository roleRepository,OrganizationRepository organizationRepository,PasswordEncoder passwordEncoder) {
     this.mangementUsersRepository=mangementUsersRepository;
     this.roleRepository=roleRepository;
     this.organizationRepository=organizationRepository;
+    this.passwordEncoder=passwordEncoder;
     }
     @Transactional
     public OrganizationResponse create(@Valid OrganizationRequest request) {
@@ -124,5 +131,73 @@ public class Organizationservice {
                 throw new ApiException(HttpStatus.CONFLICT, "Organization slug already exists");
             }
         }
+    }
+
+    @Transactional
+    public TenantAdminResponse createTenantAdmin(Long organizationId, TenantAdminRequest request) {
+        long startedAt = System.nanoTime();
+        Organization organization = getOrganization(organizationId);
+
+        if(mangementUsersRepository.findByOrganizationId(organizationId).isPresent()) {
+            throw new ApiException(HttpStatus.CONFLICT,
+                    "This organization already has a tenant administrator");
+        }
+
+        if(mangementUsersRepository.existsByUsername(request.getUsername())) {
+            throw new ApiException(HttpStatus.CONFLICT, "Username already exists");
+        }
+
+        Role role = roleRepository.findByName("TENANT_ADMIN")
+                .orElseThrow(() -> new ApiException(HttpStatus.INTERNAL_SERVER_ERROR,
+                        "TENANT_ADMIN role is missing"));
+
+        Mangement_users user = new Mangement_users();
+        user.setOrganization(organization);
+        user.setRoles(role);
+        user.setUsername(request.getUsername());
+        user.setPasswordHash(passwordEncoder.encode(request.getPassword()));
+        user.setEnabled(request.isEnabled());
+        user.setCreatedAt(LocalDateTime.now());
+        user.setUpdatedAt(LocalDateTime.now());
+        mangementUsersRepository.save(user);
+        return TenantAdminResponse.from(user);
+    }
+
+    @Transactional
+    public TenantAdminResponse getTenantAdmin(Long organizationId) {
+        return TenantAdminResponse.from(getTenantAdminEntity(organizationId));
+    }
+
+    @Transactional
+    public TenantAdminResponse updateTenantAdmin(Long organizationId, TenantAdminRequest request) {
+        long startedAt = System.nanoTime();
+        Mangement_users user = getTenantAdminEntity(organizationId);
+
+        if(!user.getUsername().equals(request.getUsername())
+                && mangementUsersRepository.existsByUsername(request.getUsername())) {
+            throw new ApiException(HttpStatus.CONFLICT, "Username already exists");
+        }
+
+        user.setUsername(request.getUsername());
+        user.setPasswordHash(passwordEncoder.encode(request.getPassword()));
+        user.setEnabled(request.isEnabled());
+        user.setUpdatedAt(LocalDateTime.now());
+
+        return TenantAdminResponse.from(user);
+    }
+
+    @Transactional
+    public void deleteTenantAdmin(Long organizationId) {
+        long startedAt = System.nanoTime();
+
+        Mangement_users user = getTenantAdminEntity(organizationId);
+
+        mangementUsersRepository.delete(user);
+    }
+
+    private Mangement_users getTenantAdminEntity(Long organizationId) {
+        getOrganization(organizationId);
+        return mangementUsersRepository.findByOrganizationId(organizationId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Tenant administrator not found"));
     }
 }
