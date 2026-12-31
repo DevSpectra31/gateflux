@@ -2,7 +2,9 @@ package com.gateflux.mangement.controller;
 
 import com.gateflux.mangement.dto.RequestDto.OrganizationRequest;
 import com.gateflux.mangement.dto.RequestDto.OrganizationStatusRequest;
+import com.gateflux.mangement.dto.RequestDto.TenantAdminRequest;
 import com.gateflux.mangement.dto.ResponseDto.OrganizationResponse;
+import com.gateflux.mangement.dto.ResponseDto.TenantAdminResponse;
 import com.gateflux.mangement.service.Organizationservice;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -55,6 +57,29 @@ public class PlatformOrganizationEndpoint {
         organizationservice.delete(id);
         return ResponseEntity.noContent().build();
     }
-    //tenant - admin apis
+    // CRUD --> Tenant Admins
+    @PostMapping("/{organizationId}/tenant-admin")
+    public ResponseEntity<TenantAdminResponse> createTenantAdmin(@PathVariable Long organizationId,
+                                                                 @Valid @RequestBody TenantAdminRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(organizationservice.createTenantAdmin(organizationId, request));
+    }
+
+    @GetMapping("/{organizationId}/tenant-admin")
+    public ResponseEntity<TenantAdminResponse> getTenantAdmin(@PathVariable Long organizationId) {
+        return ResponseEntity.ok(organizationservice.getTenantAdmin(organizationId));
+    }
+
+    @PutMapping("/{organizationId}/tenant-admin")
+    public ResponseEntity<TenantAdminResponse> updateTenantAdmin(@PathVariable Long organizationId,
+                                                                 @Valid @RequestBody TenantAdminRequest request) {
+        return ResponseEntity.ok(organizationservice.updateTenantAdmin(organizationId, request));
+    }
+
+    @DeleteMapping("/{organizationId}/tenant-admin")
+    public ResponseEntity<Void> deleteTenantAdmin(@PathVariable Long organizationId) {
+        organizationservice.deleteTenantAdmin(organizationId);
+        return ResponseEntity.noContent().build();
+    }
 
 }
